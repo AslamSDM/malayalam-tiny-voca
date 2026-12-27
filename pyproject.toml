@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "malayalam-tiny-voca"
+version = "0.1.0"
+description = "Small, fast, offline Malayalam text-to-speech, with an experimental voice agent for Mac"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = ["torch>=2.4,<3", "numpy>=1.24,<3", "soundfile>=0.12,<1", "huggingface-hub>=0.34,<2"]
+
+[project.optional-dependencies]
+# Voice agent: Apple Silicon only.
+talk = ["mlx-lm>=0.32.2", "coremltools>=9.0", "onnxruntime>=1.20", "sounddevice>=0.5", "silero-vad>=6.0", "librosa>=0.10.2,<2"]
+train = ["librosa>=0.10.2,<2", "pyarrow>=15", "scipy>=1.10,<2", "numba>=0.60"]
+test = ["pytest>=8"]
+
+[project.scripts]
+malayalam-speak = "tiny_voca.infer:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tiny_voca = ["assets_ml/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
