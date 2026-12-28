@@ -63,7 +63,7 @@ You can type Malayalam in English letters. The tool changes it to Malayalam scri
 Eda, sughamano? Njan nale varam.  ->  എടാ, സുഖമാണോ? ഞാൻ നാളെ വരാം.
 ```
 
-We wrote 24 everyday Manglish sentences to test it. It spelled 83% of the words exactly as we did. Some of the other words had a different spelling with nearly the same sound, and some were wrong.
+We wrote 24 everyday Manglish sentences to test it. It spelled 86% of the words exactly as we did. Some of the other words had a different spelling with nearly the same sound, and some were wrong.
 
 A small neural network (1.7 million parameters, `src/tiny_voca/manglish.py`) does this, together with a hand-written list of common chat words and English words (`src/tiny_voca/assets_ml/manglish/words.tsv`). You can add words to that list. It works offline in the command-line tool, in Python and in the browser.
 

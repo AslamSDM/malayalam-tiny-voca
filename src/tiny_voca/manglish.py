@@ -19,7 +19,7 @@ import torch.nn.functional as F
 ASSETS = Path(__file__).resolve().parent / "assets_ml" / "manglish"
 LATIN = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
 BEAM, LETTERS, PRUNE = 10, 6, 0.001     # spellings kept, letters tried per step, and the least probable letter tried
-COMMON, SEEN = 0.35, 1.5                # weight of a word's frequency; bonus for a spelling that people wrote for this word
+COMMON, SEEN = 1.6, 1.5                 # weight of a word's frequency; bonus for a spelling that people wrote for this word
 CHILLU = {"ന്\u200d": "ൻ", "ണ്\u200d": "ൺ", "ര്\u200d": "ർ", "ല്\u200d": "ൽ", "ള്\u200d": "ൾ"}
 
 
