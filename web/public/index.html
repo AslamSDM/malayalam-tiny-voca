@@ -11,12 +11,15 @@
 <body>
 <main>
   <h1 lang="ml">മലയാളം കേൾക്കാം</h1>
-  <p class="lead">Type some Malayalam and press Speak. The voice runs in your browser, so your text does not leave your phone or computer.</p>
+  <p class="lead">Type some Malayalam and press Speak. You can use Malayalam script or Malayalam in English letters (Manglish). The voice runs in your browser, so your text does not leave your phone or computer.</p>
 
   <form id="form">
     <label for="text" class="hidden">Malayalam text</label>
     <textarea id="text" lang="ml" rows="5" spellcheck="false">നമസ്കാരം, സുഖമാണോ? ഇന്ന് നല്ല മഴയാണ്.</textarea>
     <div class="examples" role="group" aria-label="Examples" lang="ml" id="examples"></div>
+    <fieldset class="voices" id="voices">
+      <legend>Voice</legend>
+    </fieldset>
     <div class="controls">
       <label>Speed <input id="speed" type="range" min="0.7" max="1.4" step="0.05" value="1"><output id="speed-value">1.00×</output></label>
       <label>Pitch <input id="pitch" type="range" min="-3" max="3" step="0.5" value="0"><output id="pitch-value">0</output></label>
@@ -24,8 +27,14 @@
     </div>
   </form>
 
-  <p id="status" role="status">The first press of Speak downloads about 24 MB.</p>
+  <p id="status" role="status">The first press of Speak downloads about 27 MB.</p>
   <progress id="bar" max="1" value="0" hidden aria-label="Download"></progress>
+
+  <div id="reading" hidden>
+    <p>The voice reads this text:</p>
+    <p id="reading-text" lang="ml"></p>
+    <button type="button" id="edit">Change this text</button>
+  </div>
 
   <div id="result" hidden>
     <audio id="audio" controls></audio>
@@ -33,9 +42,12 @@
   </div>
 
   <footer>
-    <p>This is a synthetic voice. It reads Malayalam script and digits, but not English words in Latin letters. It can say names and rare words wrong.</p>
+    <p>This is a synthetic voice. It reads Malayalam script and digits. It changes Manglish to Malayalam script first, and this step makes mistakes. English sentences do not work: the voice spells English words as Malayalam. It can say names and rare words wrong.</p>
+    <p>All six voices come from one trained voice (Jahnavi). The software changes the pitch and the sound of the voice. They are not recordings of other people.</p>
     <p><a href="https://github.com/AslamSDM/malayalam-tiny-voca">Code</a> <a href="https://huggingface.co/Aslamsdm/malayalam-tiny-voca">Voice (CC BY-SA 4.0)</a></p>
     <p>Built on <a href="https://github.com/n4ze3m/tiny-voca">Tiny Voca</a>, <a href="https://huggingface.co/datasets/Hansda/malayalam-maya2-jahnavi-20h">speech data by Tamal Hansda</a>, <a href="https://github.com/espeak-ng/espeak-ng">eSpeak NG</a> (GPL-3.0) and <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT).</p>
+    <p>The Manglish speller learned from <a href="https://huggingface.co/datasets/vrclc/Aksharantar-ml">Aksharantar</a> by AI4Bharat, <a href="https://github.com/google-research-datasets/dakshina">Dakshina</a> by Google Research and word counts from <a href="https://github.com/hermitdave/FrequencyWords">FrequencyWords</a>, all CC BY-SA 4.0.</p>
+    <p>This page serves an unmodified copy of espeak-ng 1.0.2 (GPL-3.0-or-later): <a href="assets/ESPEAK-LICENSE.txt">licence</a>, <a href="https://github.com/AslamSDM/malayalam-tiny-voca/releases/tag/espeak-ng-source">source code</a>.</p>
   </footer>
 </main>
 <script type="module" src="app.js"></script>

@@ -1,13 +1,14 @@
 // Loads the voice and makes the audio, away from the page.
-// In: {type: 'load'}, {type: 'speak', id, text, speed, pitch}, {type: 'stop'}
-// Out: progress, ready, sentence (audio, as soon as it is made), done, error (code: 'unknown' | 'empty' | 'load' | 'other')
+// In: {type: 'load'}, {type: 'speak', id, text, voice, speed, pitch}, {type: 'stop'}
+// Out: progress, ready, reading (the text in Malayalam script, when Manglish was typed), sentence (audio, as soon as it is made), done, error (code: 'unknown' | 'empty' | 'load' | 'other')
 import * as ort from './assets/ort.wasm.min.mjs';
 import createEspeak from './assets/espeak-ng.js';
+import { makeManglish } from './manglish.js';
 import { finished, makeFrontend, sentences, shorter } from './frontend.js';
 
-let voice, session, frontend, current = 0, loading;
+let voice, session, frontend, convert, current = 0, loading;
 
-const FILES = ['voice.onnx.gz', 'espeak.wasm.gz', 'ort.wasm.gz'];
+const FILES = ['voice.onnx.gz', 'espeak.wasm.gz', 'ort.wasm.gz', 'manglish.onnx.gz', 'manglish.json.gz'];
 
 async function download() {
   const responses = await Promise.all(FILES.map((name) => fetch('assets/' + name)));
@@ -32,7 +33,7 @@ async function download() {
 }
 
 async function load() {
-  const [[model, espeak, runtime], info] = await Promise.all([download(), fetch('assets/voice.json').then((response) => response.json())]);
+  const [[model, espeak, runtime, speller, words], info] = await Promise.all([download(), fetch('assets/voice.json').then((response) => response.json())]);
   voice = info;
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = new URL('assets/', import.meta.url).href;
@@ -40,20 +41,28 @@ async function load() {
   const [made, compiled] = await Promise.all([
     ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] }), WebAssembly.compile(espeak)]);
   session = made;
+  const letters = await ort.InferenceSession.create(new Uint8Array(speller), { executionProviders: ['wasm'] });
+  convert = makeManglish(JSON.parse(new TextDecoder().decode(words)), async (ids) =>
+    (await letters.run({ letters: new ort.Tensor('int64', ids, [1, ids.length]) })).scores.data);
   frontend = makeFrontend(createEspeak, compiled, voice.symbols);
-  await render(await frontend.phonemize('ശരി.'), 1, 0);  // the first run is slow; do it before anyone waits for it
+  await render(await frontend.phonemize('ശരി.'), voice.voices[0], 1, 0);  // the first run is slow; do it before anyone waits for it
 }
 
-async function render(phones, speed, pitch) {
+async function render(phones, who, speed, pitch) {
   const row = (values) => new ort.Tensor('int64', BigInt64Array.from(values, BigInt), [1, values.length]);
   const one = (value) => new ort.Tensor('float32', Float32Array.of(value), [1]);
   const { audio, durations } = await session.run({ tokens: row(phones.ids), stress: row(phones.stress),
-    voice: new ort.Tensor('int64', BigInt64Array.of(0n), [1]), speed: one(speed), pitch_shift: one(pitch), pitch_range: one(1) });
+    voice: new ort.Tensor('int64', BigInt64Array.of(BigInt(who.index ?? 0)), [1]), speed: one(speed),
+    pitch_shift: one(pitch + (who.pitch_shift ?? 0)), pitch_range: one(who.pitch_range ?? 1), formant: one(who.formant ?? 1) });
   const frames = durations.data.reduce((sum, value) => sum + Number(value), 0);
   return frames > voice.max_frames ? null : audio.data;  // null: too long for one call
 }
 
-async function speak({ id, text, speed, pitch }) {
+async function speak({ id, text: typed, voice: name, speed, pitch }) {
+  const text = await convert(typed);
+  if (id !== current) return;
+  if (text !== typed) postMessage({ type: 'reading', id, text });
+  const who = voice.voices.find((item) => item.name === name) ?? voice.voices[0];
   const parts = sentences(finished(text));
   const fail = (code, words) => postMessage({ type: 'error', id, code, words });
   // Read every sentence first, so a word the voice cannot say is reported before any sound.
@@ -67,7 +76,7 @@ async function speak({ id, text, speed, pitch }) {
     if (!phones || id !== current) return;
     if (phones.ids.length <= voice.max_tokens - 12) {
       const start = performance.now();
-      const audio = await render(phones, speed, pitch);
+      const audio = await render(phones, who, speed, pitch);
       modelTime += performance.now() - start;
       if (audio) {
         const loudest = audio.reduce((most, value) => Math.max(most, Math.abs(value)), 0);

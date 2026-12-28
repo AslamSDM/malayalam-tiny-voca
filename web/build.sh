@@ -11,6 +11,7 @@ mkdir -p $A
 $PY -W ignore build.py $A ${CHECKPOINT:+"$CHECKPOINT"}
 ORT=node_modules/onnxruntime-web/dist; ES=node_modules/espeak-ng/dist
 cp $ORT/ort.wasm.min.mjs $ORT/ort-wasm-simd-threaded.mjs $ES/espeak-ng.js $A/
+cp $ES/../LICENSE $A/ESPEAK-LICENSE.txt
 gzip -9nc $ORT/ort-wasm-simd-threaded.wasm > $A/ort.wasm.gz &
 gzip -9nc $ES/espeak-ng.wasm > $A/espeak.wasm.gz & wait
 du -ch $A/*.gz | tail -1

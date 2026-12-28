@@ -18,6 +18,7 @@ Inputs
     speed        float32 [1]    1.0 = as predicted, larger is faster
     pitch_shift  float32 [1]    added to log F0 (0.058 is about a semitone)
     pitch_range  float32 [1]    scales pitch movement around the mean
+    formant      float32 [1]    scales the vocal-tract resonances (1.0 = as trained)
 Outputs
     audio        float32 [1, samples]
     durations    int64 [1, N]   frames per token (``hop`` samples each)
@@ -32,19 +33,12 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
+from . import voices
 from .infer import load_model, match_frontend
 from .text import SYMBOLS, frontend_fingerprint, frontend_identity, inventory
 
-INPUTS = ("tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range")
+INPUTS = ("tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range", "formant")
 OUTPUTS = ("audio", "durations")
-
-
-def _cepstrum_matrices(positions, fft):
-    """Real and imaginary parts of rfft for unit coefficients at ``positions``."""
-    buffer = torch.zeros(len(positions), fft, dtype=torch.float64)
-    buffer[torch.arange(len(positions)), torch.tensor(positions)] = 1
-    spectrum = torch.fft.rfft(buffer, dim=-1)
-    return spectrum.real.float(), spectrum.imag.float()
 
 
 def _analysis_kernels(window):
@@ -79,11 +73,11 @@ class Exportable(nn.Module):
         if c.calibrated_excitation:
             self.register_buffer("excitation_basis", v.excitation_basis(), persistent=False)
         causal = list(range(c.cep_causal))
-        anti = [c.synth_fft - 1 - i for i in range(c.cep_anti)]
-        for name, (real, imaginary) in (("harmonic", _cepstrum_matrices(causal + anti, c.synth_fft)),
-                                        ("noise", _cepstrum_matrices(list(range(c.noise_cep)), c.noise_fft))):
-            self.register_buffer(f"{name}_real", real, persistent=False)
-            self.register_buffer(f"{name}_imaginary", imaginary, persistent=False)
+        anti = [-1 - i for i in range(c.cep_anti)]
+        for name, positions, fft in (("harmonic", causal + anti, c.synth_fft), ("noise", list(range(c.noise_cep)), c.noise_fft)):
+            self.register_buffer(f"{name}_angle", 2 * math.pi / fft * torch.tensor(positions, dtype=torch.float32)[:, None], persistent=False)
+            self.register_buffer(f"{name}_bins", torch.arange(fft // 2 + 1, dtype=torch.float32)[None], persistent=False)
+        self.style = voices.STYLE if c.language == "ml-IN" else {"smooth": 0.0, "rhythm": 1.0, "pause": 1.0}
         for name, window in (("synth", v.synth_window), ("noise", v.noise_window)):
             real, imaginary = _analysis_kernels(window)
             self.register_buffer(f"{name}_analysis_real", real, persistent=False)
@@ -106,10 +100,12 @@ class Exportable(nn.Module):
         envelope = F.conv_transpose1d(torch.ones_like(s_real[:, :1]), getattr(self, f"{name}_envelope"), stride=hop)
         return (wave / envelope)[:, 0, fft // 2:fft // 2 + samples]
 
-    @staticmethod
-    def _response(cepstrum, real, imaginary):
-        magnitude = torch.exp((cepstrum @ real).clamp(-14, 6))
-        angle = cepstrum @ imaginary
+    def _response(self, cepstrum, name, formant):
+        """``warped_response`` as separate real and imaginary parts."""
+        bins = getattr(self, f"{name}_bins")
+        turn = getattr(self, f"{name}_angle") * torch.minimum(bins / formant, bins[:, -1:])
+        magnitude = torch.exp((cepstrum @ torch.cos(turn)).clamp(-14, 6))
+        angle = -(cepstrum @ torch.sin(turn))
         return magnitude * torch.cos(angle), magnitude * torch.sin(angle)
 
     def _pulses(self, f0):
@@ -137,7 +133,7 @@ class Exportable(nn.Module):
         wave = core + (harmonics - whole) * torch.cos((whole + 1) * theta)
         return wave * torch.sqrt(2.0 / harmonics)
 
-    def _vocoder(self, hidden, f0, total, noise):
+    def _vocoder(self, hidden, f0, total, noise, formant):
         c = self.model.config
         v = self.model.vocoder
         last = total - 1
@@ -156,7 +152,7 @@ class Exportable(nn.Module):
         envelope = envelope * torch.cat((v.causal_lifter, v.anti_lifter))
         gain = h[..., split:].flatten(1).index_select(1, sub)[..., None]
         envelope = torch.cat((envelope[..., :1] + gain, envelope[..., 1:]), dim=-1)
-        harmonic_real, harmonic_imaginary = self._response(envelope, self.harmonic_real, self.harmonic_imaginary)
+        harmonic_real, harmonic_imaginary = self._response(envelope, "harmonic", formant)
         # Noise branch.
         n = v.noise(hidden)
         steps = v.noise_steps
@@ -164,7 +160,7 @@ class Exportable(nn.Module):
         shape = n[..., :c.noise_cep].index_select(1, torch.div(sub, steps, rounding_mode="floor")) * v.noise_lifter
         gain = n[..., c.noise_cep:].flatten(1).index_select(1, sub)[..., None]
         shape = torch.cat((shape[..., :1] + gain, shape[..., 1:]), dim=-1)
-        noise_real, noise_imaginary = self._response(shape, self.noise_real, self.noise_imaginary)
+        noise_real, noise_imaginary = self._response(shape, "noise", formant)
         pulses = self._pulses(f0)
         if noise is None:
             noise = torch.randn_like(pulses)
@@ -180,7 +176,7 @@ class Exportable(nn.Module):
             wave = self._filter(pulses, *harmonic, *args)
         return wave + self._filter(noise, noise_real, noise_imaginary, "noise", c.noise_fft, c.noise_hop)
 
-    def forward(self, tokens, stress, voice, speed, pitch_shift, pitch_range, noise=None):
+    def forward(self, tokens, stress, voice, speed, pitch_shift, pitch_range, formant, noise=None):
         m = self.model
         c = m.config
         token_mask = torch.ones_like(tokens, dtype=torch.bool)
@@ -188,7 +184,13 @@ class Exportable(nn.Module):
         # Durations.
         output = m.duration(hidden, token_mask)
         frames = torch.round((torch.exp(output[..., 0].clamp(0, math.log1p(400))) - 1) / speed).long().clamp_min(1)
-        present = m.phone_tokens[tokens] | (output[..., 1] > 0)
+        phones = m.phone_tokens[tokens]
+        if self.style["rhythm"] != 1.0 or self.style["pause"] != 1.0:   # as in TinyVoca.predict_durations
+            length = torch.log(frames.to(hidden.dtype))
+            mean = (length * phones).sum(1, keepdim=True) / phones.to(hidden.dtype).sum(1, keepdim=True).clamp_min(1)
+            frames = torch.round(torch.where(phones, torch.exp(mean + (length - mean) * self.style["rhythm"]),
+                                             frames.to(hidden.dtype) * self.style["pause"])).long().clamp_min(1)
+        present = phones | (output[..., 1] > 0)
         durations = torch.where(present, frames, torch.zeros_like(frames))
         # Repeat token states by duration.
         ends = durations.cumsum(1)
@@ -210,18 +212,19 @@ class Exportable(nn.Module):
         vowel = m.vowel_tokens[tokens].gather(1, index)
         voicing = torch.where(vowel, prosody[..., 1].clamp_min(2.0), prosody[..., 1])
         voiced = (voicing > 0).to(prosody.dtype)
+        prosody = m.smooth_pitch(torch.cat((prosody[..., :1], voicing[..., None], prosody[..., 2:]), dim=-1), frame_mask, self.style["smooth"])
         mean = (prosody[..., 0] * voiced).sum(1, keepdim=True) / voiced.sum(1, keepdim=True).clamp_min(1)
         pitch = mean + (prosody[..., 0] - mean) * pitch_range
         condition = torch.stack((pitch.clamp(-2.0, 1.5), voiced, prosody[..., 2].clamp(-4.5, 3.0)), dim=-1)
         acoustic = m.acoustic_stack(prosody_hidden + m.prosody_projection(condition), frame_mask)
         f0 = (c.pitch_reference_hz * torch.exp(pitch + pitch_shift)).clamp(c.f0_min, c.f0_max)
-        return self._vocoder(acoustic, f0, total, noise), durations
+        return self._vocoder(acoustic, f0, total, noise, formant), durations
 
 
 def example_inputs(length=24, vocab_size=len(SYMBOLS)):
     tokens = torch.randint(5, vocab_size, (1, length))
     one = lambda value: torch.tensor([value], dtype=torch.float32)
-    return tokens, torch.zeros_like(tokens), torch.tensor([0]), one(1.0), one(0.0), one(1.0)
+    return tokens, torch.zeros_like(tokens), torch.tensor([0]), one(1.0), one(0.0), one(1.0), one(1.0)
 
 
 def export(model, path, external_noise=False, opset=17):
@@ -243,7 +246,8 @@ def metadata(model, checkpoint, external_noise=False):
     c = model.config
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     return {"language": c.language, "calibrated_excitation": c.calibrated_excitation,
-            "sample_rate": c.sample_rate, "hop": c.hop, "voices": list(c.speakers), "symbols": list(inventory(c.language).SYMBOLS),
+            "sample_rate": c.sample_rate, "hop": c.hop, "voices": [{"name": n, **({"label": v.label, "pitch_shift": v.pitch_shift, "pitch_range": v.pitch_range, "formant": v.formant}
+                                      if (v := voices.VOICES.get(n)) else {"index": list(c.speakers).index(n)})} for n in voices.names(c)], "symbols": list(inventory(c.language).SYMBOLS),
             "max_tokens": c.max_tokens, "max_frames": c.max_frames, "step": state.get("step"),
             "frontend": frontend_identity(c.language).get("phonemizer", "espeak"), "frontend_fingerprint": frontend_fingerprint(c.language),
             "inputs": [*INPUTS, "noise"] if external_noise else list(INPUTS), "outputs": list(OUTPUTS)}

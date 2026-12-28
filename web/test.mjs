@@ -10,6 +10,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import * as ort from 'onnxruntime-web/wasm';
 import createEspeak from './public/assets/espeak-ng.js';
+import { makeManglish } from './public/manglish.js';
 import { finished, makeFrontend, sentences, shorter } from './public/frontend.js';
 
 const here = import.meta.dirname, assets = path.join(here, 'public/assets');
@@ -19,21 +20,26 @@ const TEXTS = [
   '...', '😀 ശരി 😀', 'സന്ധി-സമാസം -- രണ്ടും', "‘അതെ’ [ശരി] {വേണ്ട}", 'ഒന്ന്\nരണ്ട്\t മൂന്ന് ', '൧൨൩ രൂപ', 'രാമൻ്റെ വീട്', 'അവന്‍ പാല്‍ കുടിച്ചു।  ശരി', 'ഹലോ :)', 'രാവിലെ 10:30-ന് വരാം', 'മഴ,', 'a_b മഴ_വെയിൽ',
   fs.readFileSync(path.join(here, '../samples/long_paragraph.txt'), 'utf8'),
 ];
+const MANGLISH = ['Eda, sughamano? Njan nale varam.', 'office il meeting undo', "vishakkunnu vaikunneram thrissur", 'ഞാൻ ready aanu, 5 maniku', 'zzz q pfft', "amma'yude kaapi",
+  'kadappurathu puthiya pachakkari ninnu thalavedana kalyanathinu ellarum urakkam bhakshanam pusthakam sundaram koduthu thirichu'];
+fs.writeFileSync(path.join(temp, 'manglish.json'), JSON.stringify(MANGLISH));
 fs.writeFileSync(path.join(temp, 'texts.json'), JSON.stringify(TEXTS));
 const python = (code) => { if (spawnSync(path.join(here, '../.venv/bin/python'), ['-W', 'ignore', '-c', code, temp], { stdio: 'inherit' }).status) process.exit(1); };
 python(`
 import json, sys, torch
 sys.path.insert(0, ${JSON.stringify(here)})
-from tiny_voca import malayalam as ml
+from tiny_voca import malayalam as ml, manglish
 from tiny_voca.export import Exportable
 from tiny_voca.infer import default_checkpoint, finished, shorter
 from tiny_voca.text import NothingToPronounce
+from tiny_voca.voices import VOICES
 from build import build
 folder, texts = sys.argv[1], json.load(open(sys.argv[1] + "/texts.json"))
 def phones(text):
     try: p = ml.phonemize(text)
     except NothingToPronounce: return None
     return {"ids": p.ids, "stress": p.stress, "unknown": p.unknown}
+made = list(VOICES.values())   # each sentence takes the next voice
 result = [{"phones": phones(t), "finished": finished(t), "sentences": ml.sentences(finished(t)), "shorter": shorter(t.strip())} for t in texts]
 voice, packed = build(default_checkpoint(), external_noise=True)
 open(folder + "/packed.onnx", "wb").write(packed)
@@ -44,8 +50,9 @@ for seed, name in enumerate(("torch", "other")):
     if not seed: noise.numpy().tofile(folder + "/noise")
     with torch.no_grad():
         for i, p in enumerate(spoken):
-            model(torch.tensor([p.ids]), torch.tensor([p.stress]), one(0), one(1.), one(0.), one(1.), noise)[0].numpy().tofile(f"{folder}/{name}{i}")
-json.dump({"texts": result, "spoken": len(spoken)}, open(folder + "/expected.json", "w"))
+            v = made[i % len(made)]
+            model(torch.tensor([p.ids]), torch.tensor([p.stress]), one(0), one(1.), one(v.pitch_shift), one(v.pitch_range), one(v.formant), noise)[0].numpy().tofile(f"{folder}/{name}{i}")
+json.dump({"manglish": [manglish.convert(t) for t in json.load(open(folder + "/manglish.json"))], "texts": result, "spoken": len(spoken)}, open(folder + "/expected.json", "w"))
 `);
 
 let failed = 0;
@@ -53,7 +60,7 @@ const check = (name, good, detail = '') => { console.log(good ? 'ok  ' : 'FAIL',
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const floats = (name) => { const b = fs.readFileSync(path.join(temp, name)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 const expected = JSON.parse(fs.readFileSync(path.join(temp, 'expected.json')));
-const { symbols } = JSON.parse(fs.readFileSync(path.join(assets, 'voice.json')));
+const { symbols, voices } = JSON.parse(fs.readFileSync(path.join(assets, 'voice.json')));
 const espeak = await WebAssembly.compile(gunzipSync(fs.readFileSync(path.join(assets, 'espeak.wasm.gz'))));
 const { phonemize } = makeFrontend(createEspeak, espeak, symbols);
 
@@ -79,15 +86,20 @@ for (let i = 0; i < words.length; i += 500) {
 check(`${words.length} lexicon words match`, !wrong.length, wrong.slice(0, 5).join(' '));
 
 ort.env.wasm.numThreads = 1;
+const speller = await ort.InferenceSession.create(new Uint8Array(gunzipSync(fs.readFileSync(path.join(assets, 'manglish.onnx.gz')))), { executionProviders: ['wasm'] });
+const convert = makeManglish(JSON.parse(gunzipSync(fs.readFileSync(path.join(assets, 'manglish.json.gz')))), async (ids) => (await speller.run({ letters: new ort.Tensor('int64', ids, [1, ids.length]) })).scores.data);
+const typing = performance.now(), converted = []; for (const text of MANGLISH) converted.push(await convert(text));
+check('Manglish matches Python', same(converted, expected.manglish), `${(performance.now() - typing).toFixed(0)} ms; ${converted[0]}`);
+if (!same(converted, expected.manglish)) console.log(converted, expected.manglish);
 const noise = floats('noise'), one = (v) => new ort.Tensor('float32', Float32Array.of(v), [1]), row = (v) => new ort.Tensor('int64', BigInt64Array.from(v, BigInt), [1, v.length]);
 const spoken = sentences(TEXTS.at(-1)); let worst = Infinity, seconds = 0, time = 0, lengths = true;
 check('sentence count', spoken.length === expected.spoken);
 for (const name of ['plain', 'packed']) {
   const session = await ort.InferenceSession.create(new Uint8Array(fs.readFileSync(path.join(temp, name + '.onnx'))), { executionProviders: ['wasm'] });
   for (const [i, sentence] of spoken.entries()) {
-    const p = await phonemize(sentence), start = performance.now();
+    const who = voices[i % voices.length], p = await phonemize(sentence), start = performance.now();
     const { audio } = await session.run({ tokens: row(p.ids), stress: row(p.stress), voice: new ort.Tensor('int64', BigInt64Array.of(0n), [1]),
-      speed: one(1), pitch_shift: one(0), pitch_range: one(1), noise: new ort.Tensor('float32', noise, [1, noise.length]) });
+      speed: one(1), pitch_shift: one(who.pitch_shift), pitch_range: one(who.pitch_range), formant: one(who.formant), noise: new ort.Tensor('float32', noise, [1, noise.length]) });
     const want = floats('torch' + i); lengths &&= want.length === audio.data.length;
     fs.writeFileSync(path.join(temp, name + i), audio.data);
     if (name === 'packed') { time += performance.now() - start; seconds += audio.data.length / 24000; continue; }

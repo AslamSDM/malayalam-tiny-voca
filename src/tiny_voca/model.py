@@ -16,6 +16,7 @@ only has to predict slowly varying spectral envelopes (complex cepstra), which
 is what keeps the voice from sounding buzzy or unstable at this size.
 """
 
+from functools import partial
 import math
 import torch
 from torch import nn
@@ -154,6 +155,19 @@ def filtered(source, response, fft, hop, window):
     return torch.istft(spectrum * response.transpose(1, 2), fft, hop, window=window, center=True, length=source.shape[-1])
 
 
+def warped_response(causal, anticausal, fft, formant):
+    """``cepstrum_response`` with the spectral envelope stretched along the
+    frequency axis: ``formant`` below 1 moves the resonances down (a longer
+    vocal tract), above 1 up. The pitch does not change."""
+    cepstrum, position = causal, torch.arange(causal.shape[-1])
+    if anticausal is not None:
+        cepstrum = torch.cat((causal, anticausal), dim=-1)
+        position = torch.cat((position, -1 - torch.arange(anticausal.shape[-1])))
+    bins = (torch.arange(fft // 2 + 1) / formant).clamp_max(fft / 2)
+    angle = (2 * math.pi / fft * position[:, None] * bins).to(cepstrum)
+    return torch.polar(torch.exp((cepstrum @ torch.cos(angle)).clamp(-14, 6)), -(cepstrum @ torch.sin(angle)))
+
+
 def cepstrum_response(causal, anticausal, fft):
     """Complex frequency response exp(FFT(cepstrum)). Causal coefficients give a
     minimum-phase filter; anticausal ones add a maximum-phase part (glottal pulse)."""
@@ -275,8 +289,9 @@ class SourceFilter(nn.Module):
         return (self._shape(pulses, response * (1 - share).sqrt(), *shape_args)
                 + self._shape(breath, response * noise_gain, *shape_args))
 
-    def forward(self, hidden, f0, lengths, noise=None, phase=None, voiced=None, breath=None):
+    def forward(self, hidden, f0, lengths, noise=None, phase=None, voiced=None, breath=None, formant=1.0):
         c = self.config
+        respond = cepstrum_response if formant == 1.0 else partial(warped_response, formant=formant)
         frames = hidden.shape[1]
         samples = frames * c.hop
         with torch.autocast(device_type=hidden.device.type, enabled=False):
@@ -291,13 +306,13 @@ class SourceFilter(nn.Module):
             causal = 0.5 * (self._take(h[..., :c.cep_causal], here) + self._take(h[..., :c.cep_causal], following)) * self.causal_lifter
             anti = 0.5 * (self._take(h[..., c.cep_causal:split], here) + self._take(h[..., c.cep_causal:split], following)) * self.anti_lifter
             causal = torch.cat((causal[..., :1] + h[..., split:].flatten(1).gather(1, sub)[..., None], causal[..., 1:]), dim=-1)
-            harmonic_response = cepstrum_response(causal, anti, c.synth_fft)
+            harmonic_response = respond(causal, anti, c.synth_fft)
             # Noise branch: one envelope per frame, four gains per frame for sharp consonants.
             n = self.noise(hidden)
             sub = self._subframes(frames, lengths, self.noise_steps)
             shape = self._take(n[..., :c.noise_cep], sub // self.noise_steps) * self.noise_lifter
             shape = torch.cat((shape[..., :1] + n[..., c.noise_cep:].flatten(1).gather(1, sub)[..., None], shape[..., 1:]), dim=-1)
-            noise_response = cepstrum_response(shape, None, c.noise_fft)
+            noise_response = respond(shape, None, c.noise_fft)
             if c.output_filter is not None:
                 harmonic_response = harmonic_response * self.harmonic_output_gain
                 noise_response = noise_response * self.noise_output_gain
@@ -393,14 +408,34 @@ class TinyVoca(nn.Module):
         c = self.config
         return (c.pitch_reference_hz * torch.exp(log_f0.float())).clamp(c.f0_min, c.f0_max)
 
-    def predict_durations(self, hidden, mask, tokens, speed=1.0):
+    def predict_durations(self, hidden, mask, tokens, speed=1.0, rhythm=1.0, pause=1.0):
         output = self.duration(hidden, mask).float()
         frames = torch.round(torch.expm1(output[..., 0].clamp(0, math.log1p(400))) / speed).long().clamp_min(1)
         # Every phoneme is audible for at least one frame. A pause-capable token
         # (edge, punctuation, word boundary) lasts its predicted length when the
         # presence logit says there is a pause, and vanishes otherwise.
         present = self.phone_tokens[tokens] | (output[..., 1] > 0)
+        if rhythm != 1.0 or pause != 1.0:
+            # Regression predicts sounds that are too alike in length and pauses that are too short.
+            # ``rhythm`` stretches the differences between the sounds around their mean log length.
+            phones = self.phone_tokens[tokens] & mask
+            length = torch.log(frames.float())
+            mean = (length * phones).sum(1, keepdim=True) / phones.sum(1, keepdim=True).clamp_min(1)
+            frames = torch.where(phones, torch.exp(mean + (length - mean) * rhythm), frames * pause).round().long().clamp_min(1)
         return torch.where(present, frames, torch.zeros_like(frames)) * mask
+
+    @staticmethod
+    def smooth_pitch(prosody, frame_mask, width):
+        """Gaussian average (standard deviation ``width`` frames) of the pitch over
+        voiced frames. The predicted contour shakes from frame to frame about three
+        times as much as the recordings do; a width of 1 matches them."""
+        if not width:
+            return prosody
+        reach = math.ceil(3 * width)
+        kernel = torch.exp(-0.5 * (torch.arange(-reach, reach + 1) / width) ** 2)[None, None].to(prosody)
+        voiced = ((prosody[..., 1] > 0) & frame_mask).to(prosody.dtype)[:, None]
+        pitch = F.conv1d(prosody[..., 0][:, None] * voiced, kernel, padding=reach) / F.conv1d(voiced, kernel, padding=reach).clamp_min(1e-6)
+        return torch.cat((torch.where(voiced > 0, pitch, prosody[..., 0][:, None])[:, 0, :, None], prosody[..., 1:]), dim=-1)
 
     @staticmethod
     def widen_pitch(prosody, frame_mask, pitch_range):
@@ -427,12 +462,12 @@ class TinyVoca(nn.Module):
 
     @torch.inference_mode()
     def synthesize(self, tokens, stress, lengths, speakers, speed=1.0, pitch_shift=0.0, seed=0, pitch_range=1.0, pitch_jitter=0.0,
-                   voiced_vowels=True):
+                   voiced_vowels=True, formant=1.0, smooth=0.0, rhythm=1.0, pause=1.0):
         """Free-running synthesis: predicted durations, pitch, voicing and energy."""
-        if not math.isfinite(speed) or not 0.25 <= speed <= 4 or not math.isfinite(pitch_shift) or not 0 <= pitch_range <= 3:
-            raise ValueError("speed must be between 0.25 and 4, pitch_shift finite and pitch_range between 0 and 3")
+        if not math.isfinite(speed) or not 0.25 <= speed <= 4 or not math.isfinite(pitch_shift) or not 0 <= pitch_range <= 3 or not 0.5 <= formant <= 2:
+            raise ValueError("speed must be between 0.25 and 4, pitch_shift finite and pitch_range between 0 and 3, formant between 0.5 and 2")
         hidden, mask = self.encode(tokens, stress, lengths, speakers)
-        durations = self.predict_durations(hidden, mask, tokens, speed)
+        durations = self.predict_durations(hidden, mask, tokens, speed, rhythm, pause)
         frames, frame_mask, frame_lengths = self.expand(hidden, durations, mask, speakers)
         prosody_hidden, prosody = self.predict_prosody(frames, frame_mask)
         if voiced_vowels:
@@ -445,7 +480,7 @@ class TinyVoca(nn.Module):
             vowel = self.vowel_tokens[tokens].gather(1, owner) & frame_mask
             prosody = torch.cat((prosody[..., :1], torch.where(vowel, prosody[..., 1].clamp_min(2.0), prosody[..., 1])[..., None],
                                  prosody[..., 2:]), dim=-1)
-        prosody = self.widen_pitch(prosody, frame_mask, pitch_range)
+        prosody = self.widen_pitch(self.smooth_pitch(prosody, frame_mask, smooth), frame_mask, pitch_range)
         acoustic = self.decode(prosody_hidden, self.hard_prosody(prosody), frame_mask)
         # One noise stream per row, drawn at the row's own length, so batching or
         # padding never changes a row's audio.
@@ -461,5 +496,5 @@ class TinyVoca(nn.Module):
         if pitch_jitter > 0:
             pitch = pitch + self.pitch_wobble(pitch.shape, pitch_jitter, seed, pitch.device)
         wave = self.vocoder(acoustic, self.frequency(pitch), frame_lengths, noise=noise,
-                            voiced=prosody[..., 1] > 0, breath=breath)
+                            voiced=prosody[..., 1] > 0, breath=breath, formant=formant)
         return wave, frame_lengths * self.config.hop, {"durations": durations, "prosody": prosody, "frame_mask": frame_mask}

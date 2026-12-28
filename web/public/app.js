@@ -3,14 +3,17 @@ const EXAMPLES = {
   'വിശേഷം': 'നമസ്കാരം, സുഖമാണോ? ഇന്ന് നല്ല മഴയാണ്.',
   'ചായ': 'അമ്മേ, ഒരു ചായ കൂടി തരുമോ? പഴംപൊരിയും വേണം!',
   'അക്കങ്ങൾ': 'ടിക്കറ്റിന് 250 രൂപയാണ്. 12 പേർ വരും.',
+  'Manglish': 'Eda, sughamano? Njan nale varam. Mazha undo avide?',
   'കഥ': 'കേരളത്തിലെ മഴക്കാലം ഒരു പ്രത്യേക അനുഭവമാണ്. പുഴകളും തോടുകളും നിറഞ്ഞൊഴുകും, പാടങ്ങൾ പച്ചപ്പണിയും. നിങ്ങൾക്കും അങ്ങനെ ഒരു ഓർമ്മ ഉണ്ടോ?',
 };
 const MESSAGES = {
-  unknown: (words) => `This voice reads only Malayalam script. Write these words in Malayalam letters: ${words.join(', ')}`,
+  unknown: (words) => `The voice cannot read these words. Write them in Malayalam script or in plain English letters without accents: ${words.join(', ')}`,
   empty: () => 'Type some Malayalam text first.',
   load: () => 'The download stopped. Check your connection, then press Speak again.',
   other: () => 'The voice could not read this text. Try a shorter or simpler text.',
 };
+// The same names as src/tiny_voca/voices.py, shown before the voice is downloaded.
+const VOICES = { Jahnavi: 'Jahnavi', deep: 'Woman, deep', young: 'Woman, young', bright: 'Woman, bright', man: 'Man', 'older-man': 'Man, older' };
 const SEMITONE = Math.log(2) / 12;
 
 const worker = new Worker('worker.js', { type: 'module' });
@@ -51,9 +54,9 @@ function speak() {
   context ??= new AudioContext();
   context.resume();  // browsers allow sound only after a press
   busy = true; chunks = []; next = 0; first = 0; started = performance.now();
-  $('result').hidden = true; button();
+  $('result').hidden = $('reading').hidden = true; button();
   status(ready ? 'Making the audio…' : 'Loading the voice…');
-  worker.postMessage({ type: 'speak', id, text: $('text').value, speed: +$('speed').value, pitch: $('pitch').value * SEMITONE });
+  worker.postMessage({ type: 'speak', id, text: $('text').value, voice: $('form').elements.voice.value, speed: +$('speed').value, pitch: $('pitch').value * SEMITONE });
 }
 
 worker.onmessage = ({ data }) => {
@@ -65,7 +68,9 @@ worker.onmessage = ({ data }) => {
     return;
   }
   if (data.id !== id) return;  // an older request
-  if (data.type === 'sentence') {
+  if (data.type === 'reading') {
+    $('reading-text').textContent = data.text; $('reading').hidden = false;
+  } else if (data.type === 'sentence') {
     first ||= performance.now() - started;
     chunks.push(data.audio); play(data.audio, data.sampleRate); chunks.rate = data.sampleRate;
   } else if (data.type === 'done') {
@@ -83,9 +88,16 @@ worker.onmessage = ({ data }) => {
 worker.onerror = () => { stop(); status('This browser cannot run the voice. Try a current version of Chrome on a computer.'); };
 
 $('form').addEventListener('submit', (event) => { event.preventDefault(); if (busy || sources.size) { stop(); status(''); } else speak(); });
+$('edit').onclick = () => { $('text').value = $('reading-text').textContent; $('reading').hidden = true; $('text').focus(); };
 $('text').addEventListener('keydown', (event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); speak(); } });
 $('speed').addEventListener('input', () => { $('speed-value').textContent = `${(+$('speed').value).toFixed(2)}×`; });
 $('pitch').addEventListener('input', () => { const v = +$('pitch').value; $('pitch-value').textContent = v > 0 ? `+${v}` : `${v}`; });
+for (const [name, label] of Object.entries(VOICES)) {
+  const choice = document.createElement('label'), input = document.createElement('input');
+  Object.assign(input, { type: 'radio', name: 'voice', value: name, checked: name === 'Jahnavi' });
+  input.onchange = () => { if (ready) speak(); };  // hear the new voice at once
+  choice.append(input, label); $('voices').append(choice);
+}
 for (const [name, text] of Object.entries(EXAMPLES)) {
   const example = document.createElement('button');
   example.type = 'button'; example.textContent = name;

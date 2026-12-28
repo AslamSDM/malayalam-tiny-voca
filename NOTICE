@@ -34,8 +34,18 @@ Hansda/malayalam-maya2-jahnavi-20h by Tamal Hansda (https://huggingface.co/datas
 CC BY-SA 4.0, synthetic speech from the Jahnavi voice of Maya 2 Native by Maya Research. See the dataset page for the
 sources of its text.
 
+Manglish speller: src/tiny_voca/assets_ml/manglish/speller.pt and manglish.json.gz are CC BY-SA 4.0. They were made from:
+- Aksharantar by AI4Bharat, from https://huggingface.co/datasets/vrclc/Aksharantar-ml (CC BY-SA 4.0 there).
+- Dakshina by Google Research (https://github.com/google-research-datasets/dakshina), from
+  https://huggingface.co/datasets/vrclc/dakshina-lexicons-ml (CC BY-SA 4.0).
+- Word counts from FrequencyWords by hermitdave (https://github.com/hermitdave/FrequencyWords), content CC BY-SA 4.0.
+
 Not included, downloaded or installed separately under their own terms: eSpeak NG (GPL-3.0-or-later), Bodhan
 Indic-Transcribe Flex (Bodhan AI Open Model License), Gemma 4 (Google), Silero VAD (MIT). The browser demo installs
 espeak-ng 1.0.2 (eSpeak NG, GPL-3.0-or-later) and onnxruntime-web 1.31.1 (MIT) from npm. The browser build puts copies
 of them in web/public/assets, which git ignores. Anyone who hosts the built demo distributes eSpeak NG and must follow
 the GPL for it.
+
+The public page (https://aslamsdm.github.io/malayalam-tiny-voca/) serves an unmodified copy of espeak-ng 1.0.2 from npm
+(https://github.com/ianmarmour/espeak-ng.js), GPL-3.0-or-later. The page serves the licence text at
+assets/ESPEAK-LICENSE.txt. The source code is at https://github.com/AslamSDM/malayalam-tiny-voca/releases/tag/espeak-ng-source.

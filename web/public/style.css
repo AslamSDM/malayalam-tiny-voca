@@ -25,5 +25,17 @@ audio { flex: 1 1 280px; min-width: 0; }
 a { color: inherit; text-underline-offset: 3px; }
 footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
 footer p { margin: 0 0 8px; }
-footer p:nth-child(2) a { margin-right: 16px; }
+footer p:nth-child(3) a { margin-right: 16px; }
 @media (max-width: 560px) { .controls label { width: 100%; } .controls input { flex: 1; } #speak { width: 100%; } }
+.voices { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; }
+.voices legend { padding: 0 0 6px; color: var(--soft); }
+.voices label { display: flex; align-items: center; min-height: 44px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); cursor: pointer; }
+.voices input { position: absolute; opacity: 0; }
+.voices label:hover { border-color: var(--go); }
+.voices label:has(:checked) { color: var(--on-go); background: var(--go); border-color: var(--go); }
+.voices label:has(:focus-visible) { outline: 3px solid var(--go); outline-offset: 2px; }
+#reading { margin: 8px 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; }
+#reading p { margin: 0; color: var(--soft); font-size: 14px; }
+#reading #reading-text { margin: 4px 0 12px; color: var(--ink); font: 19px/1.7 "Manjari", "Noto Sans Malayalam", "Malayalam Sangam MN", system-ui, sans-serif; overflow-wrap: anywhere; }
+#edit { min-height: 40px; padding: 6px 14px; font: inherit; font-size: 15px; color: inherit; background: none; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+#edit:hover { border-color: var(--go); }

@@ -25,7 +25,7 @@ malayalam-speak = "tiny_voca.infer:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tiny_voca = ["assets_ml/*.json"]
+tiny_voca = ["assets_ml/*.json", "assets_ml/manglish/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

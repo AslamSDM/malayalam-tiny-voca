@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import re
 import torch
-from . import dutch, malayalam
+from . import dutch, malayalam, manglish, voices
 from .config import CHECKPOINT_FORMAT, Config
 from .model import TinyVoca, UtteranceTooLong
 from .text import FRONTEND_VARIABLE, FRONTENDS, NothingToPronounce, frontend_fingerprint, phonemize, set_frontend
@@ -12,7 +12,7 @@ from .text import FRONTEND_VARIABLE, FRONTENDS, NothingToPronounce, frontend_fin
 PEAK = 0.99
 # Said when no sentence of a text could be read. The browser demo says the same.
 ENGLISH_ONLY = "tiny-voca only reads English for now"
-MALAYALAM_ONLY = "this voice only reads Malayalam script and digits"
+MALAYALAM_ONLY = "this voice only reads Malayalam, Manglish and digits"
 HF_REPO, HF_FILE = "Aslamsdm/malayalam-tiny-voca", "malayalam-tiny-voca.pt"
 _SPACE = re.compile("[\\s" + chr(0xFEFF) + "]+")    # JavaScript's \s, which the demo uses, takes U+FEFF too
 _SENTENCE_END = re.compile(r"""(?:(?<=[.!?…])|(?<=[.!?…]["')\]]))\s+(?=["'(\[]?[A-Z0-9])""")
@@ -120,9 +120,9 @@ def limit_peak(wave, peak=PEAK):
 
 def front(model, text):
     if model.config.language == "ml-IN":
-        phones = malayalam.phonemize(text)
+        phones = malayalam.phonemize(manglish.convert(text))
         if phones.unknown:
-            raise ValueError(f"cannot pronounce yet (write it in Malayalam script): {phones.unknown}")
+            raise ValueError(f"cannot pronounce (write it in Malayalam script): {phones.unknown}")
         return phones
     return dutch.phonemize(text) if model.config.language == "nl-NL" else phonemize(text)
 
@@ -134,8 +134,16 @@ def _voice(model, phones, voice, speed, pitch_shift, seed, pitch_range):
     device = next(model.parameters()).device
     tokens = torch.tensor([phones.ids], device=device)
     stress = torch.tensor([phones.stress], device=device)
-    speaker = torch.tensor([model.config.speakers.index(voice)], device=device)
-    audio, lengths, details = model.synthesize(tokens, stress, torch.tensor([len(phones)], device=device), speaker, speed, pitch_shift, seed, pitch_range)
+    if voice not in voices.names(model.config):
+        raise ValueError(f"choose a voice from {voices.names(model.config)}")
+    extra, speaker = {}, voice
+    if model.config.language == "ml-IN":
+        extra = dict(voices.STYLE)
+        if voice not in model.config.speakers or voice in voices.VOICES:
+            made, speaker = voices.VOICES[voice], model.config.speakers[0]
+            pitch_shift, pitch_range, extra["formant"] = pitch_shift + made.pitch_shift, pitch_range * made.pitch_range, made.formant
+    speaker = torch.tensor([model.config.speakers.index(speaker)], device=device)
+    audio, lengths, details = model.synthesize(tokens, stress, torch.tensor([len(phones)], device=device), speaker, speed, pitch_shift, seed, pitch_range, **extra)
     if not torch.isfinite(audio).all():
         raise RuntimeError("model produced non-finite audio")
     return audio[0, :int(lengths[0])].cpu(), details
@@ -188,6 +196,8 @@ def speak_text(model, text, voice, speed=1.0, pitch_shift=0.0, seed=0, pitch_ran
         for part in pieces:
             read(part)
 
+    if model.config.language == "ml-IN":
+        text = manglish.convert(text)
     split = {"nl-NL": dutch.sentences, "ml-IN": malayalam.sentences}.get(model.config.language, sentences)
     for sentence in split(finished(text)):
         read(sentence)
@@ -204,7 +214,7 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--text", help="Text of any length; it is read sentence by sentence")
     source.add_argument("--text-file", type=Path, help="Read the text from a file (UTF-8)")
-    parser.add_argument("--voice", help="Voice name (defaults to the first voice in the checkpoint)")
+    parser.add_argument("--voice", help=f"Voice name (default: the first voice in the checkpoint). Malayalam: {', '.join(voices.VOICES)}")
     parser.add_argument("--output", type=Path, default=Path("speech.wav"))
     parser.add_argument("--speed", type=float, default=1)
     parser.add_argument("--pitch-shift", type=float, default=0, help="Added to log F0 (0.058 is about one semitone)")
@@ -224,8 +234,8 @@ def main():
     if model.config.language == "nl-NL" and args.frontend == "own":
         parser.error("Dutch checkpoints use the Dutch eSpeak front end")
     voice = args.voice or model.config.speakers[0]
-    if voice not in model.config.speakers:
-        parser.error(f"choose a voice from {model.config.speakers}")
+    if voice not in voices.names(model.config):
+        parser.error(f"choose a voice from {', '.join(voices.names(model.config))}")
     if model.config.language == "nl-NL" and model.checkpoint_step is not None:
         correction = "on" if model.config.calibrated_excitation else "off"
         print(f"Dutch {voice} · checkpoint step {model.checkpoint_step:,} · fitted buzz correction {correction}")

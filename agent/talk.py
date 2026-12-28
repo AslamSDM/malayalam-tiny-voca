@@ -100,7 +100,7 @@ class Brain:
         self.tts("ശരി."); list(self.reply_tokens([{"role": "user", "content": "ഹലോ"}], 4))
 
     def tts(self, text):
-        w, _ = self.speak(self.voice, text, "Jahnavi", speed=self.args.speed, pitch_shift=self.args.pitch, peak=None)
+        w, _ = self.speak(self.voice, text, self.args.speaker, speed=self.args.speed, pitch_shift=self.args.pitch, peak=None)
         w = w.numpy(); return np.clip(w * min(self.args.volume / max(1e-3, float(np.abs(w).max())), 5), -1, 1).astype(np.float32)
 
     def reply_tokens(self, messages, limit=160):
@@ -207,9 +207,10 @@ def mic(device):
 
 
 def main():
+    from tiny_voca.voices import VOICES
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--headphones", action="store_true"); a.add_argument("--text", action="store_true")
-    a.add_argument("--llm", default=LLM, help=f"any MLX chat model: Hugging Face name or folder (default: {LLM})"); a.add_argument("--voice", help="voice file (default: the published one)")
+    a.add_argument("--llm", default=LLM, help=f"any MLX chat model: Hugging Face name or folder (default: {LLM})"); a.add_argument("--voice", help="voice file (default: the published one)"); a.add_argument("--speaker", default="Jahnavi", choices=list(VOICES), help="which voice speaks")
     a.add_argument("--pause", type=float, default=0.7, help="seconds of silence that end your turn")
     a.add_argument("--speed", type=float, default=1.0); a.add_argument("--pitch", type=float, default=0.0)
     a.add_argument("--volume", type=float, default=0.8); a.add_argument("--mic"); a.add_argument("--out")
