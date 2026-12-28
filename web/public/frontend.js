@@ -43,19 +43,48 @@ function segments(text) {
 const parse = (line) => line.split(/[_\s]+/).map((unit) => [
   unit.replace(/[ˈˌ]/g, '').replace(/\p{Cf}/gu, ''), unit.includes('ˈ') ? 1 : unit.includes('ˌ') ? 2 : 0]).filter(([phone]) => phone);
 
-// create: the default export of espeak-ng.js. wasm: a compiled WebAssembly.Module, so each call starts fast.
+// eSpeak NG is a command-line program: it expects to run once and end. A new copy for each call would take 32 MB every
+// time, faster than browsers free it. So there is one copy, and its memory is put back to how it was before each run.
+function makeEspeak(create, wasm) {
+  const ARGUMENTS = ['espeak-ng', '-q', '--ipa', '--sep=_', '-v', 'ml', '--phonout', 'out.txt', '-f', 'in.txt'];
+  let copy;
+
+  async function start() {
+    const module = await create({ noInitialRun: true, print() {}, printErr() {},
+      instantiateWasm(imports, done) { WebAssembly.instantiate(wasm, imports).then((made) => done(made, wasm)); return {}; } });
+    let used = module.HEAPU8.length;
+    while (used && !module.HEAPU8[used - 1]) used--;
+    return { module, clean: module.HEAPU8.slice(0, used) };
+  }
+
+  return async (text) => {
+    const { module, clean } = await (copy ??= start());
+    const { FS, HEAPU8: memory } = module;
+    memory.set(clean); memory.fill(0, clean.length);
+    // main(argc, argv): the arguments go at the very end of the memory, which the program does not reach.
+    const table = memory.length - 1024, view = new DataView(memory.buffer);
+    let at = table + 4 * (ARGUMENTS.length + 1);
+    ARGUMENTS.forEach((argument, index) => { view.setUint32(table + 4 * index, at, true); memory.set(new TextEncoder().encode(argument), at); at += argument.length + 1; });
+    FS.writeFile('in.txt', text); FS.writeFile('out.txt', '');
+    try {
+      module._main(ARGUMENTS.length, table);
+      return FS.readFile('out.txt', { encoding: 'utf8' });
+    } catch (error) {
+      copy = undefined;  // stopped halfway: use a new copy next time
+      throw error;
+    } finally {
+      for (const stream of [...FS.streams]) if (stream?.fd > 2) FS.close(stream);
+    }
+  };
+}
+
+// create: the default export of espeak-ng.js. wasm: a compiled WebAssembly.Module.
 export function makeFrontend(create, wasm, symbols) {
   const ids = new Map(symbols.map((symbol, index) => [symbol, index]));
-  const cache = new Map();
+  const cache = new Map(), run = makeEspeak(create, wasm);
 
   async function espeak(words) {
-    const instance = await create({
-      arguments: ['-q', '--ipa', '--sep=_', '-v', 'ml', '--phonout', 'out.txt', '-f', 'in.txt'],
-      preRun: [(module) => module.FS.writeFile('in.txt', words.join('.\n') + '.\n')],
-      instantiateWasm(imports, done) { WebAssembly.instantiate(wasm, imports).then((made) => done(made, wasm)); return {}; },
-      print() {}, printErr() {},
-    });
-    const lines = instance.FS.readFile('out.txt', { encoding: 'utf8' }).split('\n').filter((line) => line.trim());
+    const lines = (await run(words.join('.\n') + '.\n')).split('\n').filter((line) => line.trim());
     if (lines.length === words.length) return lines.map(parse);
     if (words.length === 1) return [parse(lines.join(' '))];
     const half = words.length >> 1;

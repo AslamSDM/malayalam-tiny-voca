@@ -25,7 +25,7 @@ const button = () => { $('speak').textContent = busy || sources.size ? 'Stop' : 
 function stop() {
   id += 1; busy = false;
   worker.postMessage({ type: 'stop' });
-  for (const source of sources) { source.onended = null; source.stop(); }
+  for (const source of sources) { source.onended = null; source.stop(); source.disconnect(); }
   sources.clear(); $('bar').hidden = true; button();
 }
 
@@ -33,7 +33,7 @@ function play(samples, rate) {
   const buffer = context.createBuffer(1, samples.length, rate), source = context.createBufferSource();
   buffer.copyToChannel(samples, 0);
   source.buffer = buffer; source.connect(context.destination);
-  source.onended = () => { sources.delete(source); button(); };
+  source.onended = () => { source.disconnect(); sources.delete(source); button(); };
   next = Math.max(next, context.currentTime + 0.05);  // each sentence starts where the one before it ends
   source.start(next); next += samples.length / rate; sources.add(source);
 }
@@ -79,7 +79,7 @@ worker.onmessage = ({ data }) => {
     status(`${seconds.toFixed(1)} seconds of speech, made in ${(data.modelTime / 1000).toFixed(2)} seconds.`);
     URL.revokeObjectURL($('audio').src);
     $('audio').src = $('save').href = URL.createObjectURL(wav(chunks, chunks.rate));
-    $('result').hidden = false; ready = true;
+    $('result').hidden = false; ready = true; chunks = [];
     document.body.dataset.firstSound = Math.round(first);
   } else if (data.type === 'error') {
     stop(); status(MESSAGES[data.code](data.words));

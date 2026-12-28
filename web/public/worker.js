@@ -40,7 +40,7 @@ async function load() {
   ort.env.wasm.wasmBinary = runtime;
   const [made, compiled] = await Promise.all([
     ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] }), WebAssembly.compile(espeak)]);
-  session = made;
+  session = made; ort.env.wasm.wasmBinary = undefined;  // running now; the download is no longer needed
   const letters = await ort.InferenceSession.create(new Uint8Array(speller), { executionProviders: ['wasm'] });
   convert = makeManglish(JSON.parse(new TextDecoder().decode(words)), async (ids) =>
     (await letters.run({ letters: new ort.Tensor('int64', ids, [1, ids.length]) })).scores.data);

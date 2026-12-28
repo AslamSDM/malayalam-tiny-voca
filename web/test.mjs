@@ -62,7 +62,8 @@ const floats = (name) => { const b = fs.readFileSync(path.join(temp, name)); ret
 const expected = JSON.parse(fs.readFileSync(path.join(temp, 'expected.json')));
 const { symbols, voices } = JSON.parse(fs.readFileSync(path.join(assets, 'voice.json')));
 const espeak = await WebAssembly.compile(gunzipSync(fs.readFileSync(path.join(assets, 'espeak.wasm.gz'))));
-const { phonemize } = makeFrontend(createEspeak, espeak, symbols);
+let copies = 0;
+const { phonemize } = makeFrontend((options) => { copies++; return createEspeak(options); }, espeak, symbols);
 
 for (const [i, text] of TEXTS.entries()) {
   const want = expected.texts[i], name = JSON.stringify(text.slice(0, 30));
@@ -84,6 +85,7 @@ for (let i = 0; i < words.length; i += 500) {
   }
 }
 check(`${words.length} lexicon words match`, !wrong.length, wrong.slice(0, 5).join(' '));
+check('eSpeak is loaded once', copies === 1, `${copies} copies; each one takes 32 MB`);
 
 ort.env.wasm.numThreads = 1;
 const speller = await ort.InferenceSession.create(new Uint8Array(gunzipSync(fs.readFileSync(path.join(assets, 'manglish.onnx.gz')))), { executionProviders: ['wasm'] });
