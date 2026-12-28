@@ -97,7 +97,7 @@ We measured on an Apple M4 Pro with one CPU core. We spoke the same text again, 
 
 That is about 140 to 190 times faster than real time. In the voice agent, new sentences took 10 to 42 ms. The first sentence after start takes about 0.2 s.
 
-The process uses 190 MB of memory after it loads the model and about 380 MB after use. About 155 MB of that is PyTorch and other libraries.
+The process uses 190 MB of memory after it loads the model and about 380 MB after it speaks the same text again and again. With many different sentences, it goes up to about 620 MB and then stops growing (we tested 1,600 sentences). About 155 MB of that is PyTorch and other libraries.
 
 ## Browser demo
 
