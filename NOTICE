@@ -8,6 +8,8 @@ Source code: Apache License 2.0 (see LICENSE), except where noted below.
   packed training data and training without a preloaded cache.
 - training/prepare_ml.py adapts its word anchoring and duration code from multilingual-browser-tts by DarvinX
   (https://github.com/DarvinX/multilingual-browser-tts, commit f297772), Apache-2.0.
+- web/public follows the browser demo of tiny-voca by n4ze3m (same link, Apache-2.0): its text-splitting rules and its way of
+  playing sentences as they arrive. The page and the Malayalam front end are new.
 - src/tiny_voca/assets_ml/lexicon.json was made by running eSpeak NG over a word list from
   Hansda/malayalam-voice-compact (https://huggingface.co/Hansda/malayalam-voice-compact), Apache-2.0.
 - agent/bodhan.py is a Python port of the Bodhan runtime in Muesli (https://github.com/Muesli-HQ/muesli):
@@ -33,4 +35,7 @@ CC BY-SA 4.0, synthetic speech from the Jahnavi voice of Maya 2 Native by Maya R
 sources of its text.
 
 Not included, downloaded or installed separately under their own terms: eSpeak NG (GPL-3.0-or-later), Bodhan
-Indic-Transcribe Flex (Bodhan AI Open Model License), Gemma 4 (Google), Silero VAD (MIT).
+Indic-Transcribe Flex (Bodhan AI Open Model License), Gemma 4 (Google), Silero VAD (MIT). The browser demo installs
+espeak-ng 1.0.2 (eSpeak NG, GPL-3.0-or-later) and onnxruntime-web 1.31.1 (MIT) from npm. The browser build puts copies
+of them in web/public/assets, which git ignores. Anyone who hosts the built demo distributes eSpeak NG and must follow
+the GPL for it.

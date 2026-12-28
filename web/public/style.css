@@ -1,0 +1,29 @@
+:root { color-scheme: light dark; --page: #eef3f1; --ink: #10211f; --soft: #51635f; --line: #c3d0cc; --field: #fff; --go: #0b5d57; --on-go: #fff; }
+@media (prefers-color-scheme: dark) { :root { --page: #0d1716; --ink: #e4eeeb; --soft: #98aca7; --line: #2c3f3c; --field: #142220; --go: #6fcfc2; --on-go: #06211e; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 660px; margin: 0 auto; padding: clamp(32px, 9vh, 88px) 16px 48px; }
+h1 { font: 700 clamp(32px, 8vw, 50px)/1.3 "Manjari", "Malayalam Sangam MN", "Noto Sans Malayalam", system-ui, sans-serif; margin: 0 0 8px; }
+.lead { margin: 0 0 28px; color: var(--soft); font-size: 18px; max-width: 48ch; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+textarea { display: block; width: 100%; padding: 16px; resize: vertical; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 12px;
+  font: 21px/1.7 "Manjari", "Noto Sans Malayalam", "Malayalam Sangam MN", system-ui, sans-serif; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+.examples button { min-height: 40px; padding: 6px 14px; font: inherit; font-size: 15px; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 20px; cursor: pointer; }
+.examples button:hover { border-color: var(--go); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.controls label { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+.controls input { width: 104px; height: 40px; accent-color: var(--go); }
+output { min-width: 3.4em; color: var(--ink); font-variant-numeric: tabular-nums; }
+#speak { margin-left: auto; min-width: 120px; min-height: 48px; font: 600 17px system-ui, sans-serif; color: var(--on-go); background: var(--go); border: 0; border-radius: 12px; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+#status { min-height: 1.55em; margin: 20px 0 8px; color: var(--soft); }
+progress { width: 100%; height: 6px; accent-color: var(--go); }
+#result { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 8px; }
+audio { flex: 1 1 280px; min-width: 0; }
+a { color: inherit; text-underline-offset: 3px; }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
+footer p { margin: 0 0 8px; }
+footer p:nth-child(2) a { margin-right: 16px; }
+@media (max-width: 560px) { .controls label { width: 100%; } .controls input { flex: 1; } #speak { width: 100%; } }

@@ -1,0 +1,7 @@
+{
+  "name": "malayalam-tiny-voca-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node test.mjs" },
+  "dependencies": { "espeak-ng": "1.0.2", "onnxruntime-web": "1.31.1" }
+}

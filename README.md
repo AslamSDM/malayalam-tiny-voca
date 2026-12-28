@@ -66,6 +66,24 @@ That is about 140 to 190 times faster than real time. In the voice agent, new se
 
 The process uses 190 MB of memory after it loads the model and about 380 MB after use. About 155 MB of that is PyTorch and other libraries.
 
+## Browser demo
+
+```bash
+web/build.sh serve
+```
+
+This builds the demo and serves it at http://localhost:8017. Run `./setup.sh` first, and install Node.js. `web/build.sh` without `serve` only builds the demo. After that, `web/public` is a static site that any web server can host.
+
+The demo runs in the browser with WebAssembly. eSpeak NG makes the list of sounds, and ONNX Runtime runs the voice. The browser does not send your text to a server. The page downloads nothing big until you first press Speak. Then it downloads about 24 MB.
+
+We measured the speed in WebAssembly in Node.js on an Apple M4 Pro with one thread. It made 31.6 s of speech in about 1 s. We tried the demo in one desktop browser that is based on Chromium. We did not test it in Safari, in Firefox, or on a phone.
+
+`node web/test.mjs` compares the browser code with the Python code. It compares the sounds (phonemes) and the audio. `node web/test.mjs all` checks all 43,497 words in the lexicon. All of them matched.
+
+The demo has the same limits as the main voice. It reads only Malayalam script and digits, and it has one voice.
+
+The browser build uses espeak-ng 1.0.2 from npm (eSpeak NG, GPL-3.0-or-later) and onnxruntime-web 1.31.1 (MIT). If you host the built demo, you distribute eSpeak NG, and you must follow the GPL for it. The page idea and the rules that split the text into parts come from the browser demo of Tiny Voca by n4ze3m (Apache-2.0).
+
 ## Voice agent (experimental)
 
 The voice agent lets you talk to a local language model in Malayalam. It needs an Apple Silicon Mac with macOS 15 or later.
@@ -125,6 +143,7 @@ This project uses work from:
 - [multilingual-browser-tts](https://github.com/DarvinX/multilingual-browser-tts) by DarvinX
 - [Hansda/malayalam-maya2-jahnavi-20h](https://huggingface.co/datasets/Hansda/malayalam-maya2-jahnavi-20h) by Tamal Hansda, synthetic speech from the Jahnavi voice of Maya 2 Native by Maya Research
 - [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+- [ONNX Runtime](https://onnxruntime.ai)
 - [Muesli](https://github.com/Muesli-HQ/muesli)
 
-You download some parts separately, for example eSpeak NG, Bodhan, and Gemma. Each has its own licence. Read those licences before you use this project for commercial work. `NOTICE` has the full details.
+You download some parts separately, for example eSpeak NG, ONNX Runtime, Bodhan, and Gemma. Each has its own licence. Read those licences before you use this project for commercial work. `NOTICE` has the full details.

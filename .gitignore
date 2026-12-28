@@ -12,3 +12,5 @@ __pycache__/
 /out/
 *.wav
 !/samples/*.wav
+/web/node_modules/
+/web/public/assets/
