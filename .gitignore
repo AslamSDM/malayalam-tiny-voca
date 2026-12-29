@@ -12,5 +12,7 @@ __pycache__/
 /out/
 *.wav
 !/samples/*.wav
+!/web/public/speech/examples/*.wav
 /web/node_modules/
 /web/public/assets/
+/web/public/speech/assets/

@@ -4,6 +4,8 @@ Malayalam Tiny Voca is a small Malayalam text-to-speech model. It has 4.54 milli
 
 Try it in your browser: https://aslamsdm.github.io/malayalam-tiny-voca/
 
+Turn Malayalam speech into text in your browser: https://aslamsdm.github.io/malayalam-tiny-voca/speech/
+
 The model reads Malayalam script and digits. It also reads Malayalam typed in English letters (Manglish): it changes that text to Malayalam script first. For words that are not in its lexicon of 43,497 words, it uses eSpeak NG.
 
 The design comes from [Tiny Voca](https://github.com/n4ze3m/tiny-voca). The model predicts the duration, pitch, and energy of each sound, and a source-filter synthesizer makes the audio from them.

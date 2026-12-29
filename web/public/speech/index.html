@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Malayalam speech to text</title>
+<meta name="description" content="Speak Malayalam or open a sound file, and this page writes the text. The model runs in your browser, so your sound does not go anywhere.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b3f9e'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='white'%3Eമ%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1 lang="ml">പറയൂ, ഞാൻ എഴുതാം</h1>
+  <p class="lead">Speak Malayalam and see it as text. The model runs in your browser, so your sound stays on your phone or computer.</p>
+  <div class="row"><button id="record" class="main">Record</button><label class="file">Open a sound file<input id="file" type="file" accept="audio/*,video/*"></label></div>
+  <p id="status" role="status">The first time you use it, the page downloads about 71 MB.</p>
+  <progress id="bar" max="1" value="0" hidden aria-label="Download"></progress>
+  <section id="result" hidden>
+    <audio id="player" controls></audio>
+    <label for="text">What the model wrote</label><textarea id="text" lang="ml" rows="5" spellcheck="false"></textarea>
+    <button id="copy" type="button">Copy</button>
+    <div id="said" hidden><p>What a person wrote down</p><p id="said-text" lang="ml"></p></div>
+  </section>
+  <h2>Hear Malayalam from ten districts</h2>
+  <p class="intro">Tap a button to hear a short recording. You then see what the model wrote and what a person wrote down. One or a few people cannot show how a whole district speaks.</p>
+  <div id="examples"></div>
+  <footer>
+    <p>The model makes mistakes. On natural speech from people we kept out of our training, about 1 letter in 12 was wrong. It often changes local words to standard spelling: for example, it heard മയ and wrote മഴ. We did not train it on the people in these clips. The original AI4Bharat model may have heard some of them. It writes only Malayalam script, so English words come out in Malayalam letters. We tested it only in Chrome on a Mac, and not on phones, Safari or Firefox.</p>
+    <p>The model is <a href="https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ml-onnx">AI4Bharat IndicConformer</a> (MIT), fine-tuned on <a href="https://www.openslr.org/63/">OpenSLR 63</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>) and IndicVoices-R (CC BY 4.0). It runs with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT).</p>
+    <p>The clips come from <a href="https://huggingface.co/datasets/ai4bharat/indicvoices_r">IndicVoices-R</a> by AI4Bharat (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). We changed them to mono 16 kHz files and made no other changes.</p>
+    <p><a href="../">Hear Malayalam text read aloud</a></p>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

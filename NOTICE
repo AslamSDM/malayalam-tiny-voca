@@ -49,3 +49,9 @@ the GPL for it.
 The public page (https://aslamsdm.github.io/malayalam-tiny-voca/) serves an unmodified copy of espeak-ng 1.0.2 from npm
 (https://github.com/ianmarmour/espeak-ng.js), GPL-3.0-or-later. The page serves the licence text at
 assets/ESPEAK-LICENSE.txt. The source code is at https://github.com/AslamSDM/malayalam-tiny-voca/releases/tag/espeak-ng-source.
+
+Speech-to-text page (web/public/speech): the model is AI4Bharat IndicConformer Malayalam (MIT), from
+https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ml-onnx, fine-tuned on OpenSLR 63 by Google
+(https://www.openslr.org/63/, CC BY-SA 4.0) and IndicVoices-R by AI4Bharat (https://huggingface.co/datasets/ai4bharat/indicvoices_r,
+CC BY 4.0), then packed to 4 bits. web/public/speech/examples/*.wav and the text in list.json come from IndicVoices-R, CC BY 4.0,
+through https://huggingface.co/datasets/trysem/indicvoices_r-ML. The clips were changed to mono 16 kHz.

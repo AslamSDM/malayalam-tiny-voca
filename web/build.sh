@@ -14,5 +14,9 @@ cp $ORT/ort.wasm.min.mjs $ORT/ort-wasm-simd-threaded.mjs $ES/espeak-ng.js $A/
 cp $ES/../LICENSE $A/ESPEAK-LICENSE.txt
 gzip -9nc $ORT/ort-wasm-simd-threaded.wasm > $A/ort.wasm.gz &
 gzip -9nc $ES/espeak-ng.wasm > $A/espeak.wasm.gz & wait
+# The speech-to-text model was trained outside this repo: take the published copy when it is missing.
+B=public/speech/assets; mkdir -p $B
+cp $ORT/ort.wasm.min.mjs $ORT/ort-wasm-simd-threaded.mjs $B/    # copies: sw.js only covers the speech folder
+for f in pieces.json asr.onnx.gz; do [ -f $B/$f ] || { curl -fL --retry 3 -o $B/$f.part https://aslamsdm.github.io/malayalam-tiny-voca/speech/assets/$f && mv $B/$f.part $B/$f; }; done
 du -ch $A/*.gz | tail -1
 if [ "$1" = serve ]; then echo "Open http://localhost:8017 (Ctrl+C stops it)"; exec $PY -m http.server 8017 --bind 127.0.0.1 --directory public; fi
