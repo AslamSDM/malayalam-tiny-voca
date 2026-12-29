@@ -1,0 +1,16 @@
+:root { color-scheme: light dark; --page: #f1f3f7; --ink: #151a26; --soft: #566074; --line: #c8cfdb; --field: #fff; --go: #2b3f9e; --on-go: #fff; --rec: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { --page: #10131b; --ink: #e6e9f1; --soft: #9ba5b8; --line: #30384a; --field: #181d29; --go: #a9b8ff; --on-go: #101a4a; --rec: #ff9d94; } }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; } main { max-width: 660px; margin: 0 auto; padding: clamp(32px, 8vh, 80px) 16px 48px; }
+[lang=ml] { font-family: "Manjari", "Noto Sans Malayalam", "Malayalam Sangam MN", system-ui, sans-serif; }
+h1 { font-size: clamp(30px, 7vw, 44px); line-height: 1.35; margin: 0 0 8px; } h2 { font-size: 17px; margin: 40px 0 12px; } .lead { margin: 0 0 24px; font-size: 18px; color: var(--soft); max-width: 48ch; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button, .file { min-height: 44px; padding: 8px 18px; display: inline-flex; align-items: center; justify-content: center; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; } button:hover, .file:hover { border-color: var(--go); }
+.main { min-width: 140px; min-height: 52px; font-weight: 600; font-size: 17px; color: var(--on-go); background: var(--go); border-color: var(--go); } .main.on { background: var(--rec); border-color: var(--rec); color: var(--page); }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; } :focus-visible, .file:focus-within { outline: 3px solid var(--go); outline-offset: 2px; }
+#status { min-height: 1.55em; margin: 18px 0 8px; color: var(--soft); } progress { width: 100%; height: 6px; accent-color: var(--go); }
+#result { margin-top: 12px; } audio { width: 100%; margin-bottom: 12px; } #result label, #said p:first-child { color: var(--soft); font-size: 14px; }
+textarea { display: block; width: 100%; margin: 4px 0 12px; padding: 14px; resize: vertical; font-size: 20px; line-height: 1.7; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
+#said { margin-top: 16px; } #said p { margin: 0; } #said-text { font-size: 18px; line-height: 1.7; } footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+.place { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } .place h3 { flex: 0 0 170px; margin: 0; font-size: 16px; font-weight: 600; }
+@media (max-width: 480px) { .place h3 { flex-basis: 100%; } } .intro { margin: 0 0 14px; color: var(--soft); max-width: 60ch; } footer p { margin: 0 0 8px; } a { color: var(--go); }
